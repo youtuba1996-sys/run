@@ -1,6 +1,5 @@
 package com.shuttlewatch.app
 
-import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -46,16 +45,15 @@ class PhoneMainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Volume keys control media audio directly
         volumeControlStream = AudioManager.STREAM_MUSIC
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
+        if (Build.VERSION.SDK_INT >= 33) {
+            val perm = "android.permission.POST_NOTIFICATIONS"
+            if (checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(perm), 101)
             }
         }
 
-        // Start Foreground Audio Service immediately for zero-latency readiness
         sendServiceAction(PhoneAudioService.ACTION_ARM)
 
         val root = LinearLayout(this).apply {
@@ -104,7 +102,6 @@ class PhoneMainActivity : Activity() {
         }
         root.addView(serviceStatusText)
 
-        // Test Tone Buttons
         val testLabel = TextView(this).apply {
             text = "핸드폰 / 블루투스 이어폰 소리 테스트"
             setTextColor(Color.parseColor("#B0BEC5"))

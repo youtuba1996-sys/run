@@ -6,13 +6,13 @@ import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
 import java.nio.charset.StandardCharsets
 
-/**
- * Receives high-priority Wear OS messages from the watch and dispatches immediately
- * to PhoneAudioService with zero network dependency (works over local Bluetooth).
- */
 class PhoneListenerService : WearableListenerService() {
 
     override fun onMessageReceived(messageEvent: MessageEvent) {
+        // If PhoneAudioService is already running in foreground, its direct MessageClient listener
+        // handles the event immediately with <5ms latency; skip duplicate startService dispatch.
+        if (PhoneAudioService.isServiceRunning) return
+
         val path = messageEvent.path
         val payload = String(messageEvent.data, StandardCharsets.UTF_8)
 

@@ -8,18 +8,11 @@ import android.media.SoundPool
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
-import android.os.SystemClock
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.PI
 import kotlin.math.sin
 
-/**
- * Ultra-low-latency audio engine:
- * 1. Pre-loads synthesized WAV tones into SoundPool (direct native AudioFlinger mixer, <15ms latency).
- * 2. Runs a zero-gain AudioTrack keep-alive loop during active sessions so hardware DAC never sleeps.
- * 3. Schedules multi-interval tones on an URGENT_AUDIO HandlerThread using absolute uptimeMs.
- */
 class PhoneLowLatencyAudioEngine(context: Context) {
 
     private val sampleRate = 44100
@@ -59,7 +52,7 @@ class PhoneLowLatencyAudioEngine(context: Context) {
         if (active) {
             if (keepAliveTrack != null) return
             try {
-                val silentSamples = ShortArray(sampleRate / 2) // 0.5s silent loop
+                val silentSamples = ShortArray(sampleRate / 2)
                 val track = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
@@ -112,9 +105,6 @@ class PhoneLowLatencyAudioEngine(context: Context) {
         soundPool.play(totalEndSoundId, 1.0f, 1.0f, 10, 0, 1.0f)
     }
 
-    /**
-     * Schedules exact turn and completion tones on URGENT_AUDIO thread anchored to startUptimeMs.
-     */
     fun scheduleSet(
         startUptimeMs: Long,
         intervalMs: Long,
