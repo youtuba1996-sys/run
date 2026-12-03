@@ -1,4 +1,4 @@
-name: Build Wear OS APK
+name: Build Watch & Phone APKs
 
 on:
   push:
@@ -19,6 +19,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Generate Shared Signing Keystore for Watch & Phone
+        run: |
+          keytool -genkeypair -v             -keystore shared-debug.keystore             -storepass android             -alias shuttlewatch             -keypass android             -keyalg RSA             -keysize 2048             -validity 10000             -dname "CN=ShuttleWatch, OU=Dev, O=ShuttleWatch, L=Seoul, S=Seoul, C=KR"
+
       - name: Accept Android SDK licenses
         run: |
           if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
@@ -30,12 +34,18 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Build Watch APK and Phone APK
+        run: gradle :watch:assembleDebug :mobile:assembleDebug --no-daemon
 
-      - name: Upload Wear OS APK
+      - name: Collect APKs
+        run: |
+          mkdir -p dist
+          cp watch/build/outputs/apk/debug/watch-debug.apk dist/watch-debug.apk
+          cp mobile/build/outputs/apk/debug/mobile-debug.apk dist/phone-debug.apk
+
+      - name: Upload Watch & Phone APKs
         uses: actions/upload-artifact@v4
         with:
-          name: ShuttleWatch-WearOS-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: ShuttleWatch-Watch-and-Phone-APKs
+          path: dist/*.apk
           if-no-files-found: error
