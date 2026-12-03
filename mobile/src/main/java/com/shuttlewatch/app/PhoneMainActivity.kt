@@ -74,8 +74,7 @@ class PhoneMainActivity : Activity() {
         root.addView(title)
 
         val desc = TextView(this).apply {
-            text = "워치 화면을 터치하면 핸드폰 스피커 또는
-연결된 블루투스 이어폰에서 무지연으로 소리가 출력됩니다."
+            text = "워치 화면을 터치하면 핸드폰 스피커 또는\n연결된 블루투스 이어폰에서 무지연으로 소리가 출력됩니다."
             setTextColor(Color.parseColor("#90A4AE"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             gravity = Gravity.CENTER
