@@ -54,6 +54,10 @@ class MainActivity : Activity() {
         private const val MAX_TOTAL_DURATION_MS = 120 * 60 * 1000L
 
         private const val TOUCH_DEBOUNCE_MS = 220L
+
+        const val MODE_IDLE = 0
+        const val MODE_RUNNING = 1
+        const val MODE_TOTAL_DONE = 2
     }
 
     private lateinit var toneEngine: LowLatencyToneEngine
@@ -78,7 +82,7 @@ class MainActivity : Activity() {
     private var currentRepIndex: Int = 0
     private var lastTouchDownMs: Long = 0L
 
-    // Total countdown state (starts on FIRST shuttle tap after entering app or after reset)
+    // Total countdown state
     private var hasTotalStarted: Boolean = false
     private var totalStartElapsedMs: Long = 0L
     private var isTotalFinished: Boolean = false
@@ -100,7 +104,6 @@ class MainActivity : Activity() {
         override fun run() {
             val nowElapsed = SystemClock.elapsedRealtime()
 
-            // 1. Evaluate total countdown if enabled and started
             var totalRemainingMs = totalDurationMs
             if (totalTimeEnabled) {
                 if (isTotalFinished) {
@@ -108,14 +111,12 @@ class MainActivity : Activity() {
                 } else if (hasTotalStarted) {
                     val totalElapsed = nowElapsed - totalStartElapsedMs
                     totalRemainingMs = (totalDurationMs - totalElapsed).coerceAtLeast(0L)
-                    // B안: 휴식 대기 중(!isRunning) 총시간 00:00 도달 시 즉시 총시간 종료 처리
                     if (totalRemainingMs == 0L && !isRunning) {
                         handleIdleTotalExpired()
                     }
                 }
             }
 
-            // 2. Evaluate active shuttle interval set
             if (isRunning) {
                 val activeTotalSetMs = intervalMs * activeEffectiveRepeats
                 val elapsedInSet = nowElapsed - setStartElapsedMs
@@ -133,7 +134,7 @@ class MainActivity : Activity() {
                     val progress = (elapsedInRep.toFloat() / intervalMs.toFloat()).coerceIn(0f, 1f)
 
                     mainCanvasView.updateState(
-                        mode = ZeroLagWatchCanvasView.MODE_RUNNING,
+                        mode = MODE_RUNNING,
                         intervalMs = intervalMs,
                         repRemainingMs = repRemainingMs,
                         progress = progress,
@@ -148,7 +149,7 @@ class MainActivity : Activity() {
                 }
             } else {
                 mainCanvasView.updateState(
-                    mode = if (isTotalFinished) ZeroLagWatchCanvasView.MODE_TOTAL_DONE else ZeroLagWatchCanvasView.MODE_IDLE,
+                    mode = if (isTotalFinished) MODE_TOTAL_DONE else MODE_IDLE,
                     intervalMs = intervalMs,
                     repRemainingMs = intervalMs,
                     progress = 0f,
@@ -176,14 +177,12 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // 화면 꺼짐 방지 (상시 유지)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         loadPrefs()
         toneEngine = LowLatencyToneEngine(this)
         phoneBridge = PhoneBridgeClient(this)
 
-        // Watch audio keep-alive if watch-speaker mode is active
         toneEngine.setKeepAlive(!outputToPhone)
 
         rootContainer = FrameLayout(this).apply {
@@ -246,9 +245,6 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    /**
-     * Triggered directly on MotionEvent.ACTION_DOWN for zero touch-up lag.
-     */
     private fun onMainCenterTouchDown() {
         val now = SystemClock.elapsedRealtime()
         if (now - lastTouchDownMs < TOUCH_DEBOUNCE_MS) return
@@ -260,7 +256,6 @@ class MainActivity : Activity() {
         }
 
         if (totalTimeEnabled && isTotalFinished) {
-            // 총 시간이 00:00으로 완료된 상태에서는 오작동 방지를 위해 짧은 진동으로 리셋 유도
             vibrateShort(30L)
             return
         }
@@ -271,7 +266,6 @@ class MainActivity : Activity() {
     private fun startShuttleSet(nowElapsed: Long) {
         val nowUptime = SystemClock.uptimeMillis()
 
-        // 앱 진입 후 첫 번째 왕복 시작 터치 순간부터 총 시간 카운트다운 개시
         if (totalTimeEnabled && !hasTotalStarted) {
             hasTotalStarted = true
             totalStartElapsedMs = nowElapsed
@@ -284,7 +278,6 @@ class MainActivity : Activity() {
             Long.MAX_VALUE
         }
 
-        // B안 계산: 총 시간이 00:00에 도달하더라도 진행 중인 마지막 1구간까지는 완료
         val maxIntervalsForTotal = if (totalTimeEnabled) {
             (((currentTotalRemainingMs - 1L) / intervalMs) + 1L).toInt().coerceAtLeast(1)
         } else {
@@ -329,7 +322,6 @@ class MainActivity : Activity() {
             isTotalFinished = true
             vibrateTriple()
         } else {
-            // Check if total time happened to expire right as the set ended
             if (totalTimeEnabled && hasTotalStarted) {
                 val rem = totalDurationMs - (nowElapsed - totalStartElapsedMs)
                 if (rem <= 0L) {
@@ -395,7 +387,7 @@ class MainActivity : Activity() {
         }
         container.addView(title)
 
-        // 1. 소리 출력 위치 (핸드폰 / 워치)
+        // 1. 소리 출력 위치
         container.addView(makeSectionLabel("알림음 출력 위치"))
         settingOutputBtn = makePillButton("소리 출력: 핸드폰", Color.parseColor("#00695C"), Color.WHITE, 12f).apply {
             setOnClickListener {
@@ -418,7 +410,7 @@ class MainActivity : Activity() {
             ).apply { topMargin = dp(3); bottomMargin = dp(10) }
         )
 
-        // 2. 총 시간 설정 (기본값 30분)
+        // 2. 총 시간 설정
         container.addView(makeSectionLabel("총 시간 설정 (첫 왕복 시작 시 작동)"))
         settingTotalToggleBtn = makePillButton("총 시간: ON (30분)", Color.parseColor("#1E293B"), Color.WHITE, 12f).apply {
             setOnClickListener {
@@ -526,7 +518,7 @@ class MainActivity : Activity() {
         }
         container.addView(quickRepRow)
 
-        // 4. 만점 구간 시간 프리셋 & 미세조정
+        // 4. 구간 시간 프리셋 & 미세조정
         container.addView(makeSectionLabel("구간 시간 프리셋"))
         val presets = listOf(
             Triple("9단계 만점 (5.76초)", 5760L, "#00695C"),
@@ -826,10 +818,6 @@ class MainActivity : Activity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 
-    /**
-     * Single hardware-accelerated Canvas View with ZERO per-frame heap allocations
-     * and instant ACTION_DOWN touch detection.
-     */
     private inner class ZeroLagWatchCanvasView(context: Context) : View(context) {
 
         private val d = context.resources.displayMetrics.density
@@ -890,7 +878,6 @@ class MainActivity : Activity() {
         private val resetBtnRect = RectF()
         private val settingsBtnRect = RectF()
 
-        // Pre-allocated char buffers for zero-GC rendering
         private val heroBuf = CharArray(16)
         private var heroLen = 0
         private val totalBuf = CharArray(16)
@@ -943,7 +930,6 @@ class MainActivity : Activity() {
                 }
             }
 
-            // Format hero seconds (SS.cc) without allocating Strings
             val displayMs = if (mode == MODE_RUNNING) repRemainingMs else intervalMs
             val centis = (displayMs / 10L).toInt().coerceAtLeast(0)
             val secs = centis / 100
@@ -958,7 +944,6 @@ class MainActivity : Activity() {
             heroBuf[idx++] = ('0'.code + (remC % 10)).toChar()
             heroLen = idx
 
-            // Format total time (MM:SS) without allocating Strings
             if (totalEnabled) {
                 val totSecs = ((totalRemainingMs + 999L) / 1000L).toInt().coerceAtLeast(0)
                 val mm = totSecs / 60
@@ -981,7 +966,6 @@ class MainActivity : Activity() {
                 }
             }
 
-            // Format repetition indicator (cur / total)
             var sIdx = 0
             if (mode == MODE_RUNNING) {
                 sIdx = writeIntChars(subBuf, sIdx, currentRep)
@@ -1029,7 +1013,6 @@ class MainActivity : Activity() {
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 val x = event.x
                 val y = event.y
-                // Expand hit box slightly for easy finger tap on bottom buttons
                 val hitPad = 4f * d
                 if (x >= resetBtnRect.left - hitPad && x <= resetBtnRect.right + hitPad &&
                     y >= resetBtnRect.top - hitPad && y <= resetBtnRect.bottom + hitPad
@@ -1043,7 +1026,6 @@ class MainActivity : Activity() {
                     openSettings()
                     return true
                 }
-                // Anywhere else on the watch screen triggers immediate ACTION_DOWN start/stop
                 onMainCenterTouchDown()
                 return true
             }
@@ -1055,13 +1037,11 @@ class MainActivity : Activity() {
             val h = height.toFloat()
             val cx = w / 2f
 
-            // Ring
             canvas.drawArc(arcBounds, 0f, 360f, false, trackPaint)
             if (sweepAngle > 0f) {
                 canvas.drawArc(arcBounds, -90f, sweepAngle, false, progressPaint)
             }
 
-            // Output Mode Status
             val outLabel = if (outputToPhone) {
                 if (phoneConnected) "폰 출력 ●" else "폰 미연결 ○"
             } else {
@@ -1074,18 +1054,14 @@ class MainActivity : Activity() {
             }
             canvas.drawText(outLabel, cx, h * 0.21f, badgePaint)
 
-            // Total Remaining Time
             if (totalEnabled) {
                 canvas.drawText(totalBuf, 0, totalLen, cx, h * 0.31f, totalTimePaint)
             }
 
-            // Hero Interval Countdown
             canvas.drawText(heroBuf, 0, heroLen, cx, h * 0.51f, heroPaint)
 
-            // Sub Repetition Count
             canvas.drawText(subBuf, 0, subLen, cx, h * 0.60f, subPaint)
 
-            // Hint
             val hintStr = when (mode) {
                 MODE_RUNNING -> "터치 시 정지"
                 MODE_TOTAL_DONE -> "총시간 완료 (리셋 터치)"
@@ -1098,7 +1074,6 @@ class MainActivity : Activity() {
             }
             canvas.drawText(hintStr, cx, h * 0.69f, hintPaint)
 
-            // Bottom Action Pills
             val cornerR = 13f * d
             canvas.drawRoundRect(resetBtnRect, cornerR, cornerR, btnBgPaint)
             canvas.drawRoundRect(settingsBtnRect, cornerR, cornerR, btnBgPaint)
@@ -1107,11 +1082,5 @@ class MainActivity : Activity() {
             canvas.drawText("총리셋", resetBtnRect.centerX(), btnTextY, btnTextPaint)
             canvas.drawText("⚙설정", settingsBtnRect.centerX(), btnTextY, btnTextPaint)
         }
-    }
-
-    companion object UiModes {
-        const val MODE_IDLE = 0
-        const val MODE_RUNNING = 1
-        const val MODE_TOTAL_DONE = 2
     }
 }
