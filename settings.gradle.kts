@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "ShuttleWatch"
-include(":app")
+include(":watch", ":mobile")
